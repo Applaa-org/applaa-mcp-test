@@ -5,12 +5,14 @@ import ChatSidebar from "@/components/ChatSidebar";
 import ChatArea from "@/components/ChatArea";
 import { mockChatRooms, mockMessages, Message, ChatRoom } from "@/data/chat";
 import { showSuccess, showError } from "@/utils/toast";
+import { useChatDatabase } from "@/hooks/useChatDatabase";
 
 export default function Chat() {
   const [chatRooms, setChatRooms] = useState<ChatRoom[]>(mockChatRooms);
   const [selectedRoomId, setSelectedRoomId] = useState<string>(mockChatRooms[0].id);
   const [messages, setMessages] = useState<Message[]>(mockMessages);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const { saveMessage, updateChatRoom, isLoading, error } = useChatDatabase();
 
   const selectedRoom = chatRooms.find(room => room.id === selectedRoomId);
 
@@ -27,7 +29,7 @@ export default function Chat() {
     return () => clearInterval(interval);
   }, []);
 
-  const handleSendMessage = (content: string) => {
+  const handleSendMessage = async (content: string) => {
     const newMessage: Message = {
       id: Date.now().toString(),
       userId: "currentUser",
@@ -39,17 +41,28 @@ export default function Chat() {
       isRead: false
     };
 
+    // Save message to database
+    await saveMessage(newMessage, selectedRoomId);
+    
+    // Update local state
     setMessages(prev => [...prev, newMessage]);
     
     // Update last message in room
+    const updatedRoom = {
+      ...selectedRoom!,
+      lastMessage: content,
+      lastMessageTime: new Date()
+    };
+    
     setChatRooms(prev => prev.map(room => 
-      room.id === selectedRoomId 
-        ? { ...room, lastMessage: content, lastMessageTime: new Date() }
-        : room
+      room.id === selectedRoomId ? updatedRoom : room
     ));
+    
+    // Update room in database
+    await updateChatRoom(updatedRoom);
 
     // Simulate receiving a response after 1-3 seconds
-    setTimeout(() => {
+    setTimeout(async () => {
       const responses = [
         "That's interesting!",
         "I agree with you.",
@@ -72,6 +85,9 @@ export default function Chat() {
         isRead: true
       };
 
+      // Save response to database
+      await saveMessage(responseMessage, selectedRoomId);
+      
       setMessages(prev => [...prev, responseMessage]);
       showSuccess("New message received!");
     }, Math.random() * 2000 + 1000);
@@ -92,6 +108,10 @@ export default function Chat() {
   const handleNewChat = () => {
     showSuccess("New chat feature coming soon!");
   };
+
+  if (error) {
+    showError(`Database error: ${error}`);
+  }
 
   return (
     <div className="h-screen flex flex-col bg-gray-50">
@@ -141,6 +161,12 @@ export default function Chat() {
           )}
         </div>
       </div>
+      
+      {isLoading && (
+        <div className="fixed bottom-4 right-4 bg-blue-500 text-white px-4 py-2 rounded-lg shadow-lg">
+          Saving to database...
+        </div>
+      )}
     </div>
   );
 }
