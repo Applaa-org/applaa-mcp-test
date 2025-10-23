@@ -12,6 +12,7 @@ export default function Chat() {
   const [selectedRoomId, setSelectedRoomId] = useState<string>("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [hasSentMessage, setHasSentMessage] = useState(false);
   const { saveMessage, loadMessages, updateChatRoom, loadChatRooms, isLoading, error, isInitialized } = useChatDatabase();
 
   const selectedRoom = chatRooms.find(room => room.id === selectedRoomId);
@@ -22,17 +23,23 @@ export default function Chat() {
       if (!isInitialized) return;
 
       try {
+        console.log("🔄 Loading chat data from database...");
+        
         // Load chat rooms
         const rooms = await loadChatRooms();
+        console.log(`✅ Loaded ${rooms.length} rooms from database`);
+        
         if (rooms.length > 0) {
           setChatRooms(rooms);
           setSelectedRoomId(rooms[0].id);
           
           // Load messages for the first room
           const roomMessages = await loadMessages(rooms[0].id);
+          console.log(`✅ Loaded ${roomMessages.length} messages for room ${rooms[0].id}`);
           setMessages(roomMessages);
         } else {
           // Fallback to mock data if database is empty
+          console.log("⚠️ No rooms found in database, using mock data");
           setChatRooms(mockChatRooms);
           setSelectedRoomId(mockChatRooms[0].id);
           setMessages(mockMessages);
@@ -80,6 +87,8 @@ export default function Chat() {
     };
 
     try {
+      console.log("💾 Saving message to database:", content);
+      
       // Save message to database
       await saveMessage(newMessage, selectedRoomId);
       
@@ -99,6 +108,9 @@ export default function Chat() {
       
       // Update room in database
       await updateChatRoom(updatedRoom);
+
+      setHasSentMessage(true);
+      showSuccess("Message saved to database!");
 
       // Simulate receiving a response after 1-3 seconds
       setTimeout(async () => {
@@ -221,6 +233,12 @@ export default function Chat() {
       {isLoading && (
         <div className="fixed bottom-4 right-4 bg-blue-500 text-white px-4 py-2 rounded-lg shadow-lg">
           Saving to database...
+        </div>
+      )}
+      
+      {hasSentMessage && (
+        <div className="fixed top-4 right-4 bg-green-500 text-white px-4 py-2 rounded-lg shadow-lg">
+          ✅ Messages are being saved to database!
         </div>
       )}
     </div>
