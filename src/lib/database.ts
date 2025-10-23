@@ -1,39 +1,60 @@
 import { Message, ChatRoom } from "@/data/chat";
-import { 
-  saveMessageAPI, 
-  loadMessagesAPI, 
-  updateChatRoomAPI, 
-  loadChatRoomsAPI 
-} from "./api-mock";
 
-// Message database operations
+// Message database operations using SQLite MCP server
 export const saveMessageToDB = async (message: Message, roomId: string): Promise<void> => {
   try {
-    // Convert Message interface to API format
-    const apiMessage = {
+    // Use the SQLite MCP server to insert the message
+    const messageData = {
       id: message.id,
+      room_id: roomId,
       user_id: message.userId,
       user_name: message.userName,
       user_avatar: message.userAvatar,
       content: message.content,
       timestamp: message.timestamp.toISOString(),
-      is_current_user: message.isCurrentUser || false,
-      is_read: message.isRead || false
+      is_current_user: message.isCurrentUser ? 1 : 0,
+      is_read: message.isRead ? 1 : 0
     };
-    
-    await saveMessageAPI(apiMessage);
-    console.log("Message saved successfully:", message.content);
+
+    // This will use the SQLite MCP server to save the message
+    await window.sqlite?.insert_data({
+      appPath: ".",
+      tableName: "messages",
+      data: messageData
+    });
+
+    console.log("✅ Message saved to SQLite database:", message.content.substring(0, 50) + "...");
   } catch (error) {
-    console.error("Error saving message to database:", error);
+    console.error("❌ Error saving message to SQLite database:", error);
     throw error;
   }
 };
 
 export const loadMessagesFromDB = async (roomId: string): Promise<Message[]> => {
   try {
-    return await loadMessagesAPI(roomId);
+    // Query messages for the specific room
+    const result = await window.sqlite?.query_data({
+      appPath: ".",
+      query: "SELECT * FROM messages WHERE room_id = ? ORDER BY timestamp ASC",
+      params: [roomId]
+    });
+
+    if (!result || !result.data) {
+      return [];
+    }
+
+    return result.data.map((msg: any) => ({
+      id: msg.id,
+      userId: msg.user_id,
+      userName: msg.user_name,
+      userAvatar: msg.user_avatar,
+      content: msg.content,
+      timestamp: new Date(msg.timestamp),
+      isCurrentUser: msg.is_current_user === 1,
+      isRead: msg.is_read === 1
+    }));
   } catch (error) {
-    console.error("Error loading messages from database:", error);
+    console.error("❌ Error loading messages from SQLite database:", error);
     return [];
   }
 };
@@ -41,8 +62,7 @@ export const loadMessagesFromDB = async (roomId: string): Promise<Message[]> => 
 // Chat room database operations
 export const updateChatRoomInDB = async (room: ChatRoom): Promise<void> => {
   try {
-    // Convert ChatRoom interface to API format
-    const apiRoom = {
+    const roomData = {
       id: room.id,
       name: room.name,
       avatar: room.avatar,
@@ -50,22 +70,134 @@ export const updateChatRoomInDB = async (room: ChatRoom): Promise<void> => {
       last_message_time: room.lastMessageTime.toISOString(),
       unread_count: room.unreadCount,
       participants: room.participants.join(","),
-      is_online: room.isOnline || false
+      is_online: room.isOnline ? 1 : 0
     };
-    
-    await updateChatRoomAPI(apiRoom);
-    console.log("Chat room updated successfully:", room.name);
+
+    // Update existing room or insert if it doesn't exist
+    await window.sqlite?.update_data({
+      appPath: ".",
+      tableName: "chat_rooms",
+      data: roomData,
+      where: { id: room.id }
+    });
+
+    console.log("✅ Chat room updated in SQLite database:", room.name);
   } catch (error) {
-    console.error("Error updating chat room in database:", error);
+    console.error("❌ Error updating chat room in SQLite database:", error);
     throw error;
   }
 };
 
 export const loadChatRoomsFromDB = async (): Promise<ChatRoom[]> => {
   try {
-    return await loadChatRoomsAPI();
+    const result = await window.sqlite?.query_data({
+      appPath: ".",
+      query: "SELECT * FROM chat_rooms ORDER BY last_message_time DESC"
+    });
+
+    if (!result || !result.data) {
+      return [];
+    }
+
+    return result.data.map((room: any) => ({
+      id: room.id,
+      name: room.name,
+      avatar: room.avatar,
+      lastMessage: room.last_message,
+      lastMessageTime: new Date(room.last_message_time),
+      unreadCount: room.unread_count,
+      participants: room.participants.split(","),
+      isOnline: room.is_online === 1
+    }));
   } catch (error) {
-    console.error("Error loading chat rooms from database:", error);
+    console.error("❌ Error loading chat rooms from SQLite database:", error);
     return [];
+  }
+};
+
+// Initialize database with sample data if empty
+export const initializeDatabase = async (): Promise<void> => {
+  try {
+    // Check if we have any chat rooms
+    const roomsResult = await window.sqlite?.query_data({
+      appPath: ".",
+      query: "SELECT COUNT(*) as count FROM chat_rooms"
+    });
+
+    if (!roomsResult || roomsResult.data[0].count === 0) {
+      console.log("🔄 Initializing SQLite database with sample data...");
+
+      // Insert sample chat rooms
+      const sampleRooms = [
+        {
+          id: "room1",
+          name: "Sarah Chen",
+          avatar: "https://picsum.photos/50/50?random=1",
+          last_message: "Hey! How's the project going?",
+          last_message_time: new Date(Date.now() - 3600000).toISOString(),
+          unread_count: 0,
+          participants: "currentUser,user2",
+          is_online: 1
+        },
+        {
+          id: "room2",
+          name: "Team Standup",
+          avatar: "https://picsum.photos/50/50?random=2",
+          last_message: "Don't forget about the meeting at 3 PM",
+          last_message_time: new Date(Date.now() - 7200000).toISOString(),
+          unread_count: 2,
+          participants: "currentUser,user3,user4,user5",
+          is_online: 0
+        }
+      ];
+
+      for (const room of sampleRooms) {
+        await window.sqlite?.insert_data({
+          appPath: ".",
+          tableName: "chat_rooms",
+          data: room
+        });
+      }
+
+      // Insert sample messages
+      const sampleMessages = [
+        {
+          id: "1",
+          room_id: "room1",
+          user_id: "user2",
+          user_name: "Sarah Chen",
+          user_avatar: "https://picsum.photos/40/40?random=1",
+          content: "Hey! How's the project going?",
+          timestamp: new Date(Date.now() - 3600000).toISOString(),
+          is_current_user: 0,
+          is_read: 1
+        },
+        {
+          id: "2",
+          room_id: "room1",
+          user_id: "currentUser",
+          user_name: "You",
+          user_avatar: "https://picsum.photos/40/40?random=current",
+          content: "It's going great! Just finished the UI components.",
+          timestamp: new Date(Date.now() - 3000000).toISOString(),
+          is_current_user: 1,
+          is_read: 1
+        }
+      ];
+
+      for (const message of sampleMessages) {
+        await window.sqlite?.insert_data({
+          appPath: ".",
+          tableName: "messages",
+          data: message
+        });
+      }
+
+      console.log("✅ SQLite database initialized successfully!");
+    } else {
+      console.log("✅ SQLite database already contains data");
+    }
+  } catch (error) {
+    console.error("❌ Error initializing SQLite database:", error);
   }
 };

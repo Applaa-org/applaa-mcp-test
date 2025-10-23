@@ -8,18 +8,51 @@ import { showSuccess, showError } from "@/utils/toast";
 import { useChatDatabase } from "@/hooks/useChatDatabase";
 
 export default function Chat() {
-  const [chatRooms, setChatRooms] = useState<ChatRoom[]>(mockChatRooms);
-  const [selectedRoomId, setSelectedRoomId] = useState<string>(mockChatRooms[0].id);
-  const [messages, setMessages] = useState<Message[]>(mockMessages);
+  const [chatRooms, setChatRooms] = useState<ChatRoom[]>([]);
+  const [selectedRoomId, setSelectedRoomId] = useState<string>("");
+  const [messages, setMessages] = useState<Message[]>([]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-  const { saveMessage, updateChatRoom, isLoading, error } = useChatDatabase();
+  const { saveMessage, loadMessages, updateChatRoom, loadChatRooms, isLoading, error, isInitialized } = useChatDatabase();
 
   const selectedRoom = chatRooms.find(room => room.id === selectedRoomId);
 
+  // Load data from database on mount
   useEffect(() => {
-    // Simulate real-time message updates
+    const loadData = async () => {
+      if (!isInitialized) return;
+
+      try {
+        // Load chat rooms
+        const rooms = await loadChatRooms();
+        if (rooms.length > 0) {
+          setChatRooms(rooms);
+          setSelectedRoomId(rooms[0].id);
+          
+          // Load messages for the first room
+          const roomMessages = await loadMessages(rooms[0].id);
+          setMessages(roomMessages);
+        } else {
+          // Fallback to mock data if database is empty
+          setChatRooms(mockChatRooms);
+          setSelectedRoomId(mockChatRooms[0].id);
+          setMessages(mockMessages);
+        }
+      } catch (err) {
+        console.error("❌ Error loading data:", err);
+        showError("Failed to load chat data");
+        // Fallback to mock data
+        setChatRooms(mockChatRooms);
+        setSelectedRoomId(mockChatRooms[0].id);
+        setMessages(mockMessages);
+      }
+    };
+
+    loadData();
+  }, [isInitialized]);
+
+  // Simulate real-time message updates
+  useEffect(() => {
     const interval = setInterval(() => {
-      // Randomly update online status
       setChatRooms(prev => prev.map(room => ({
         ...room,
         isOnline: Math.random() > 0.5
@@ -30,6 +63,11 @@ export default function Chat() {
   }, []);
 
   const handleSendMessage = async (content: string) => {
+    if (!isInitialized) {
+      showError("Database not initialized. Please wait...");
+      return;
+    }
+
     const newMessage: Message = {
       id: Date.now().toString(),
       userId: "currentUser",
@@ -41,68 +79,86 @@ export default function Chat() {
       isRead: false
     };
 
-    // Save message to database
-    await saveMessage(newMessage, selectedRoomId);
-    
-    // Update local state
-    setMessages(prev => [...prev, newMessage]);
-    
-    // Update last message in room
-    const updatedRoom = {
-      ...selectedRoom!,
-      lastMessage: content,
-      lastMessageTime: new Date()
-    };
-    
-    setChatRooms(prev => prev.map(room => 
-      room.id === selectedRoomId ? updatedRoom : room
-    ));
-    
-    // Update room in database
-    await updateChatRoom(updatedRoom);
-
-    // Simulate receiving a response after 1-3 seconds
-    setTimeout(async () => {
-      const responses = [
-        "That's interesting!",
-        "I agree with you.",
-        "Could you elaborate on that?",
-        "Thanks for sharing!",
-        "Let me think about that.",
-        "Good point!"
-      ];
+    try {
+      // Save message to database
+      await saveMessage(newMessage, selectedRoomId);
       
-      const randomResponse = responses[Math.floor(Math.random() * responses.length)];
+      // Update local state
+      setMessages(prev => [...prev, newMessage]);
       
-      const responseMessage: Message = {
-        id: (Date.now() + 1).toString(),
-        userId: "user2",
-        userName: selectedRoom?.name || "User",
-        userAvatar: selectedRoom?.avatar || "https://picsum.photos/40/40?random=1",
-        content: randomResponse,
-        timestamp: new Date(),
-        isCurrentUser: false,
-        isRead: true
+      // Update last message in room
+      const updatedRoom = {
+        ...selectedRoom!,
+        lastMessage: content,
+        lastMessageTime: new Date()
       };
-
-      // Save response to database
-      await saveMessage(responseMessage, selectedRoomId);
       
-      setMessages(prev => [...prev, responseMessage]);
-      showSuccess("New message received!");
-    }, Math.random() * 2000 + 1000);
+      setChatRooms(prev => prev.map(room => 
+        room.id === selectedRoomId ? updatedRoom : room
+      ));
+      
+      // Update room in database
+      await updateChatRoom(updatedRoom);
+
+      // Simulate receiving a response after 1-3 seconds
+      setTimeout(async () => {
+        const responses = [
+          "That's interesting!",
+          "I agree with you.",
+          "Could you elaborate on that?",
+          "Thanks for sharing!",
+          "Let me think about that.",
+          "Good point!"
+        ];
+        
+        const randomResponse = responses[Math.floor(Math.random() * responses.length)];
+        
+        const responseMessage: Message = {
+          id: (Date.now() + 1).toString(),
+          userId: "user2",
+          userName: selectedRoom?.name || "User",
+          userAvatar: selectedRoom?.avatar || "https://picsum.photos/40/40?random=1",
+          content: randomResponse,
+          timestamp: new Date(),
+          isCurrentUser: false,
+          isRead: true
+        };
+
+        // Save response to database
+        await saveMessage(responseMessage, selectedRoomId);
+        
+        setMessages(prev => [...prev, responseMessage]);
+        showSuccess("New message received!");
+      }, Math.random() * 2000 + 1000);
+    } catch (err) {
+      console.error("❌ Error sending message:", err);
+      showError("Failed to send message");
+    }
   };
 
-  const handleRoomSelect = (roomId: string) => {
+  const handleRoomSelect = async (roomId: string) => {
     setSelectedRoomId(roomId);
-    // Mark messages as read
-    setMessages(prev => prev.map(msg => 
-      msg.userId !== "currentUser" ? { ...msg, isRead: true } : msg
-    ));
-    // Clear unread count for this room
-    setChatRooms(prev => prev.map(room => 
-      room.id === roomId ? { ...room, unreadCount: 0 } : room
-    ));
+    
+    if (!isInitialized) return;
+
+    try {
+      // Load messages for the selected room
+      const roomMessages = await loadMessages(roomId);
+      setMessages(roomMessages);
+      
+      // Mark messages as read
+      setMessages(prev => prev.map(msg => 
+        msg.userId !== "currentUser" ? { ...msg, isRead: true } : msg
+      ));
+      
+      // Clear unread count for this room
+      setChatRooms(prev => prev.map(room => 
+        room.id === roomId ? { ...room, unreadCount: 0 } : room
+      ));
+    } catch (err) {
+      console.error("❌ Error loading room messages:", err);
+      showError("Failed to load messages");
+    }
   };
 
   const handleNewChat = () => {
@@ -138,10 +194,7 @@ export default function Chat() {
         <div className="flex-1 flex">
           {selectedRoom ? (
             <ChatArea
-              messages={messages.filter(msg => 
-                selectedRoom.participants.includes(msg.userId) || 
-                msg.userId === "currentUser"
-              )}
+              messages={messages}
               onSendMessage={handleSendMessage}
               roomName={selectedRoom.name}
               roomAvatar={selectedRoom.avatar}
@@ -151,10 +204,13 @@ export default function Chat() {
             <div className="flex-1 flex items-center justify-center bg-gray-50">
               <div className="text-center">
                 <h3 className="text-lg font-medium text-gray-900 mb-2">
-                  Select a conversation
+                  {isInitialized ? "Select a conversation" : "Initializing database..."}
                 </h3>
                 <p className="text-gray-500">
-                  Choose a conversation from the sidebar to start messaging
+                  {isInitialized 
+                    ? "Choose a conversation from the sidebar to start messaging"
+                    : "Please wait while we load your conversations..."
+                  }
                 </p>
               </div>
             </div>

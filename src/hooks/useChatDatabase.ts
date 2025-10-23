@@ -4,14 +4,41 @@ import {
   saveMessageToDB, 
   loadMessagesFromDB, 
   updateChatRoomInDB, 
-  loadChatRoomsFromDB 
+  loadChatRoomsFromDB,
+  initializeDatabase
 } from "@/lib/database";
 
 export const useChatDatabase = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isInitialized, setIsInitialized] = useState(false);
+
+  // Initialize database on mount
+  useEffect(() => {
+    const initDB = async () => {
+      try {
+        setIsLoading(true);
+        await initializeDatabase();
+        setIsInitialized(true);
+        console.log("✅ Database initialization complete");
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : "Failed to initialize database";
+        setError(errorMessage);
+        console.error("❌ Database initialization failed:", err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    initDB();
+  }, []);
 
   const saveMessage = useCallback(async (message: Message, roomId: string) => {
+    if (!isInitialized) {
+      console.warn("⚠️ Database not initialized, message not saved");
+      return;
+    }
+
     try {
       setIsLoading(true);
       setError(null);
@@ -21,13 +48,18 @@ export const useChatDatabase = () => {
       const errorMessage = err instanceof Error ? err.message : "Failed to save message";
       setError(errorMessage);
       console.error("❌ Error saving message:", err);
-      throw err; // Re-throw so caller can handle
+      throw err;
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isInitialized]);
 
   const loadMessages = useCallback(async (roomId: string): Promise<Message[]> => {
+    if (!isInitialized) {
+      console.warn("⚠️ Database not initialized, returning empty messages");
+      return [];
+    }
+
     try {
       setIsLoading(true);
       setError(null);
@@ -42,9 +74,14 @@ export const useChatDatabase = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isInitialized]);
 
   const updateChatRoom = useCallback(async (room: ChatRoom) => {
+    if (!isInitialized) {
+      console.warn("⚠️ Database not initialized, room not updated");
+      return;
+    }
+
     try {
       setIsLoading(true);
       setError(null);
@@ -54,13 +91,18 @@ export const useChatDatabase = () => {
       const errorMessage = err instanceof Error ? err.message : "Failed to update chat room";
       setError(errorMessage);
       console.error("❌ Error updating chat room:", err);
-      throw err; // Re-throw so caller can handle
+      throw err;
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isInitialized]);
 
   const loadChatRooms = useCallback(async (): Promise<ChatRoom[]> => {
+    if (!isInitialized) {
+      console.warn("⚠️ Database not initialized, returning empty rooms");
+      return [];
+    }
+
     try {
       setIsLoading(true);
       setError(null);
@@ -75,9 +117,8 @@ export const useChatDatabase = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isInitialized]);
 
-  // Clear error function
   const clearError = useCallback(() => {
     setError(null);
   }, []);
@@ -89,6 +130,7 @@ export const useChatDatabase = () => {
     loadChatRooms,
     isLoading,
     error,
+    isInitialized,
     clearError
   };
 };
