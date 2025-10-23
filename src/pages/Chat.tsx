@@ -1,3 +1,11 @@
+import React, { useState, useEffect } from "react";
+import { cn } from "@/lib/utils";
+import Header from "@/components/Header";
+import ChatSidebar from "@/components/ChatSidebar";
+import ChatArea from "@/components/ChatArea";
+import { mockChatRooms, mockMessages, Message, ChatRoom } from "@/data/chat";
+import { showSuccess, showError } from "@/utils/toast";
+
 export default function Chat() {
   const [chatRooms, setChatRooms] = useState<ChatRoom[]>(mockChatRooms);
   const [selectedRoomId, setSelectedRoomId] = useState<string>(mockChatRooms[0].id);
