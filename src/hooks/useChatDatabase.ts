@@ -5,7 +5,8 @@ import {
   loadMessagesFromDB, 
   updateChatRoomInDB, 
   loadChatRoomsFromDB,
-  initializeDatabase
+  initializeDatabase,
+  testDatabasePersistence
 } from "@/lib/database";
 
 export const useChatDatabase = () => {
@@ -18,7 +19,14 @@ export const useChatDatabase = () => {
     const initDB = async () => {
       try {
         setIsLoading(true);
+        console.log("🔄 Starting database initialization...");
+        
+        // Initialize database with tables and sample data
         await initializeDatabase();
+        
+        // Test database persistence
+        await testDatabasePersistence();
+        
         setIsInitialized(true);
         console.log("✅ Database initialization complete");
       } catch (err) {

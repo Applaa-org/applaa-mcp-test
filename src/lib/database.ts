@@ -1,5 +1,46 @@
 import { Message, ChatRoom } from "@/data/chat";
 
+// Initialize database tables
+export const initializeDatabaseTables = async (): Promise<void> => {
+  try {
+    console.log("🔄 Creating SQLite database tables...");
+
+    // Create messages table
+    await window.sqlite?.create_table({
+      appPath: ".",
+      tableName: "messages",
+      schema: `id TEXT PRIMARY KEY,
+               room_id TEXT NOT NULL,
+               user_id TEXT NOT NULL,
+               user_name TEXT NOT NULL,
+               user_avatar TEXT NOT NULL,
+               content TEXT NOT NULL,
+               timestamp TEXT NOT NULL,
+               is_current_user INTEGER DEFAULT 0,
+               is_read INTEGER DEFAULT 0`
+    });
+
+    // Create chat_rooms table
+    await window.sqlite?.create_table({
+      appPath: ".",
+      tableName: "chat_rooms",
+      schema: `id TEXT PRIMARY KEY,
+               name TEXT NOT NULL,
+               avatar TEXT NOT NULL,
+               last_message TEXT,
+               last_message_time TEXT,
+               unread_count INTEGER DEFAULT 0,
+               participants TEXT NOT NULL,
+               is_online INTEGER DEFAULT 0`
+    });
+
+    console.log("✅ SQLite database tables created successfully!");
+  } catch (error) {
+    console.error("❌ Error creating SQLite database tables:", error);
+    throw error;
+  }
+};
+
 // Message database operations using SQLite MCP server
 export const saveMessageToDB = async (message: Message, roomId: string): Promise<void> => {
   try {
@@ -118,6 +159,9 @@ export const loadChatRoomsFromDB = async (): Promise<ChatRoom[]> => {
 // Initialize database with sample data if empty
 export const initializeDatabase = async (): Promise<void> => {
   try {
+    // First create the tables
+    await initializeDatabaseTables();
+
     // Check if we have any chat rooms
     const roomsResult = await window.sqlite?.query_data({
       appPath: ".",
@@ -199,5 +243,59 @@ export const initializeDatabase = async (): Promise<void> => {
     }
   } catch (error) {
     console.error("❌ Error initializing SQLite database:", error);
+  }
+};
+
+// Test database persistence
+export const testDatabasePersistence = async (): Promise<void> => {
+  try {
+    console.log("🧪 Testing database persistence...");
+    
+    // Create a test message
+    const testMessage = {
+      id: "test_" + Date.now(),
+      room_id: "room1",
+      user_id: "test_user",
+      user_name: "Test User",
+      user_avatar: "https://picsum.photos/40/40?random=test",
+      content: "This is a test message to verify persistence",
+      timestamp: new Date().toISOString(),
+      is_current_user: 1,
+      is_read: 1
+    };
+
+    // Save the test message
+    await window.sqlite?.insert_data({
+      appPath: ".",
+      tableName: "messages",
+      data: testMessage
+    });
+
+    console.log("✅ Test message saved");
+
+    // Load it back
+    const result = await window.sqlite?.query_data({
+      appPath: ".",
+      query: "SELECT * FROM messages WHERE id = ?",
+      params: [testMessage.id]
+    });
+
+    if (result && result.data.length > 0) {
+      console.log("✅ Test message loaded successfully:", result.data[0]);
+      console.log("✅ Database persistence is working correctly!");
+    } else {
+      console.error("❌ Test message not found in database");
+    }
+
+    // Clean up test message
+    await window.sqlite?.delete_data({
+      appPath: ".",
+      tableName: "messages",
+      where: { id: testMessage.id }
+    });
+
+    console.log("✅ Test message cleaned up");
+  } catch (error) {
+    console.error("❌ Database persistence test failed:", error);
   }
 };
